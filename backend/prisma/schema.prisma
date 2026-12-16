@@ -1,0 +1,145 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum TaskDifficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum TaskStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum ScheduleStatus {
+  ACTIVE
+  COMPLETED
+  ARCHIVED
+}
+
+enum SessionType {
+  STUDY
+  BREAK
+}
+
+enum SessionStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  SKIPPED
+}
+
+enum NotificationType {
+  REMINDER
+  SCHEDULE_UPDATE
+  MOTIVATION
+}
+
+model Availability {
+  id                     String   @id @default(cuid())
+  availableDate          DateTime @unique @db.Date
+  availableMinutes       Int
+  startTime              String
+  preferredBreakMinutes  Int      @default(10)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+  schedules              Schedule[]
+}
+
+model Task {
+  id                String         @id @default(cuid())
+  title             String
+  description       String?
+  estimatedMinutes  Int
+  actualMinutes     Int            @default(0)
+  priority          TaskPriority   @default(MEDIUM)
+  difficulty        TaskDifficulty @default(MEDIUM)
+  status            TaskStatus     @default(PENDING)
+  deadline          DateTime?      @db.Date
+  completedAt       DateTime?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  sessions          StudySession[]
+  history           TaskHistory[]
+
+  @@index([status])
+  @@index([deadline])
+}
+
+model Schedule {
+  id                   String          @id @default(cuid())
+  availabilityId       String?
+  scheduleDate         DateTime        @db.Date
+  status               ScheduleStatus  @default(ACTIVE)
+  totalStudyMinutes    Int             @default(0)
+  totalBreakMinutes    Int             @default(0)
+  createdAt            DateTime        @default(now())
+  availability         Availability?   @relation(fields: [availabilityId], references: [id], onDelete: SetNull)
+  sessions             StudySession[]
+
+  @@index([scheduleDate])
+}
+
+model StudySession {
+  id          String        @id @default(cuid())
+  scheduleId  String
+  taskId      String?
+  title       String
+  type        SessionType
+  startTime   DateTime
+  endTime     DateTime
+  status      SessionStatus @default(PENDING)
+  createdAt   DateTime      @default(now())
+  schedule    Schedule      @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  task        Task?         @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  logs        StudyLog[]
+
+  @@index([scheduleId, startTime])
+}
+
+model StudyLog {
+  id             String       @id @default(cuid())
+  sessionId      String
+  actualMinutes  Int
+  startedAt      DateTime?
+  endedAt        DateTime?
+  createdAt      DateTime     @default(now())
+  session        StudySession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+}
+
+model Notification {
+  id         String           @id @default(cuid())
+  type       NotificationType
+  message    String
+  isRead     Boolean          @default(false)
+  createdAt  DateTime         @default(now())
+  readAt     DateTime?
+}
+
+model TaskHistory {
+  id              String      @id @default(cuid())
+  taskId          String
+  previousStatus  TaskStatus?
+  newStatus       TaskStatus
+  changedAt       DateTime    @default(now())
+  task            Task        @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, changedAt])
+}
